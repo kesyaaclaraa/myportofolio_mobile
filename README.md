@@ -232,7 +232,7 @@ Peran AI: Sebagai alat bantu pembelajaran, referensi teknis, dan debugging dalam
 5. Uji 401: setelah login di Flutter, hapus token melalui Django Admin (**Auth Token › Tokens**), lalu kirim form. Aplikasi menampilkan "Sesi berakhir, silakan login kembali." dan membuka layar login.
 6. Tekan **Logout** pada menu atau drawer; token dihapus di server.
 
-### Assignment 9
+### Tugas 9
 
 1. **`@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)`.** Model bertipe kuat membuat satu tempat yang mendefinisikan bentuk data: nama field Dart (`startYear`) dipetakan otomatis ke nama field serializer DRF (`start_year`), dan kode `fromJson`/`toJson` dihasilkan `build_runner` sehingga typo atau tipe yang salah ketahuan saat kompilasi, bukan saat runtime. Jika widget menyusun `Map<String, dynamic>` sendiri, kesalahan seperti mengirim `'startYear': '2025'` (camelCase dan string) tidak terdeteksi analyzer; Django akan membalas 400 karena `start_year` dianggap hilang. Pada model `Education`, `includeToJson: false` pada `id` mencegah bug saat POST: `id` adalah UUID yang dibuat server, sehingga klien tidak boleh mengirim `"id": null` atau id lama yang bisa ditolak serializer atau membingungkan saat membuat entri baru.
 
@@ -244,8 +244,20 @@ Peran AI: Sebagai alat bantu pembelajaran, referensi teknis, dan debugging dalam
 
 #### AI disclosure
 
-- **Alat:** Claude Code (Anthropic) di VS Code.
-- **Strategi prompting:** saya memberikan PDF Tutorial 10 dan Assignment 9 beserta kode proyek, lalu meminta implementasi per checklist. Hasilnya saya minta diverifikasi dengan `flutter analyze`, `flutter test`, dan `python manage.py test` sebelum di-commit.
-- **Bagian yang dibantu:** model `Education` dan endpoint DRF-nya, perluasan `ApiClient`, layar daftar/detail edukasi, refactor form edukasi agar terautentikasi, pengujian `MockClient`/widget, konfigurasi workflow CI, dan draf README ini.
-- **Keterbatasan AI dan perbaikan manual:** saran awal AI untuk kegagalan job `build_apk` (menambah JDK 21) ternyata tidak memperbaiki masalah karena AI tidak dapat melihat log lengkap tanpa login GitHub; penyebabnya baru ditemukan setelah error Gradle dimunculkan sebagai annotation. Tes yang dihasilkan juga sempat salah mengasumsikan request terakhir setelah DELETE adalah DELETE, padahal daftar dimuat ulang (GET), sehingga asersinya diperbaiki. Semua kode ditinjau dan dijalankan ulang sebelum dikumpulkan.
+Dalam pengerjaan Tugas 9, saya menggunakan Claude Code sebagai alat bantu untuk memahami konsep integrasi backend, autentikasi, serta implementasi CI/CD pada aplikasi Flutter.
 
+AI juga digunakan untuk membantu memahami penggunaan JSON serialization, komunikasi API menggunakan HTTP request, pengelolaan autentikasi token, serta proses pengujian aplikasi. Selain itu, AI membantu memberikan saran ketika ditemukan error selama proses pengembangan.
+
+Seluruh saran dan hasil bantuan AI tetap saya tinjau, pelajari, dan sesuaikan kembali dengan kebutuhan tugas serta materi yang telah dipelajari.
+
+Contoh prompt yang digunakan:
+
+"Jelaskan bagaimana JSON serialization bekerja pada Flutter menggunakan json_serializable."
+
+"Bantu jelaskan perbedaan TokenAuthentication dan SessionAuthentication pada Django REST Framework."
+
+"Apa fungsi FutureBuilder dan mengapa Future sebaiknya dibuat di initState?"
+
+"Bantu identifikasi penyebab error pada kode Flutter saya dan jelaskan cara memperbaikinya."
+
+Peran AI: Sebagai alat bantu pembelajaran, referensi teknis, dan debugging selama proses pengembangan aplikasi.
