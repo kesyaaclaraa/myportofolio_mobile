@@ -1,20 +1,54 @@
 # myportofolio_mobile
 
+[![CI](https://github.com/kesyaaclaraa/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/kesyaaclaraa/myportofolio_mobile/actions/workflows/main.yaml)
+
 Aplikasi portofolio pribadi berbasis mobile menggunakan Flutter. Proyek ini dikembangkan sebagai bagian dari penugasan mata kuliah Pemrograman Berbasis Platform (PBP) Fakultas Ilmu Komputer Universitas Indonesia.
 
-## Getting Started
+## Setup & Menjalankan Aplikasi
 
-This project is a starting point for a Flutter application.
+Backend Django: <https://github.com/kesyaaclaraa/myportofolio> (endpoint REST di `/api/v1/`).
 
-A few resources to get you started if this is your first Flutter project:
+### 1. Jalankan backend Django
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```sh
+git clone https://github.com/kesyaaclaraa/myportofolio.git
+cd myportofolio
+python -m venv env && source env/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser   # akun pemilik portofolio (boleh menulis data)
+python manage.py runserver
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Endpoint yang dipakai aplikasi:
+
+| Method | Endpoint | Akses |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/token/` | Login, mengembalikan `{"token": ...}` |
+| `POST` | `/api/v1/auth/logout/` | Menghapus token (`Authorization: Token <key>`) |
+| `GET` | `/api/v1/projects/`, `/api/v1/education/` | Publik |
+| `POST` | `/api/v1/projects/`, `/api/v1/education/` | Token pemilik (superuser) |
+| `DELETE` | `/api/v1/education/<id>/` | Token pemilik (superuser) |
+
+### 2. Jalankan aplikasi Flutter
+
+```sh
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs   # membuat *.g.dart
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+# Emulator Android memakai default http://10.0.2.2:8000:
+flutter run
+```
+
+`API_BASE_URL` dibaca di `lib/config.dart`. Berkas `*.g.dart` tidak di-commit, jadi `build_runner` wajib dijalankan setiap selesai clone atau setelah mengubah model.
+
+### 3. Pemeriksaan kualitas
+
+```sh
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+```
 
 ---
 
@@ -170,3 +204,48 @@ Contoh prompt yang digunakan:
 "Jelaskan penggunaan Navigator.push dan Navigator.pushReplacement untuk navigasi antarhalaman."
 
 Peran AI: Sebagai alat bantu pembelajaran, referensi teknis, dan debugging dalam proses pengembangan aplikasi.
+
+---
+
+### Tutorial 10 & Assignment 9 — Backend Integration, Authentication, and CI/CD
+
+#### Ringkasan implementasi
+
+| Checklist | Implementasi |
+| --- | --- |
+| Model JSON & code generation | `lib/models/project.dart` dan `lib/models/education.dart` memakai `@JsonSerializable(fieldRename: FieldRename.snake)`; `id` memakai `@JsonKey(includeToJson: false)`; field opsional Project diberi `defaultValue: ''`. `*.g.dart` diabaikan di `.gitignore` dan `analysis_options.yaml`. |
+| GET & POST | `ApiClient` (`lib/services/api_client.dart`) memiliki `getEducations()` (publik), `createEducation()` dan `deleteEducation()` (mengirim `Authorization: Token <key>`). Respons non-2xx dilempar sebagai `ApiException`. |
+| List screen | `EducationListScreen`: `FutureBuilder` dengan Future dibuat di `initState()`, `RefreshIndicator`, state loading, error + tombol **Retry**, dan empty. |
+| Detail screen | `EducationDetailScreen` menampilkan institusi, program studi, tahun mulai, dan tahun selesai. Pengguna yang login dapat menghapus entri (fitur ekstra `DELETE`). |
+| Navigasi | Kartu **Lihat Edukasi** / **Tambah Edukasi** di menu dan menu **Education** / **Tambah Edukasi** di `LeftDrawer`. |
+| Form terautentikasi | Form Tugas 8 (`EducationFormPage`) dijaga `ensureLoggedIn(context)` saat dibuka dan saat Simpan. Simpan mengirim `POST /api/v1/education/` dengan token dari `AuthState`. HTTP 400/403 menampilkan SnackBar; HTTP 401 menghapus sesi lalu membuka layar login. Setelah berhasil, dialog menawarkan **Tambah Lagi** atau **Lihat Daftar** (daftar dimuat ulang sehingga entri baru langsung muncul). |
+| Backend | Model `Education`, `EducationSerializer` (validasi tahun 1900–tahun berjalan, tahun selesai ≥ tahun mulai, nama tidak boleh kosong), dan endpoint `education/` di repositori Django. Baca publik, tulis hanya pemilik portofolio. |
+| CI/CD | `.github/workflows/main.yaml`: job `build` (very_good_workflows) dan job `build_apk` yang mengunggah artefak `app-release-apk`. |
+| Pengujian | `test/api_client_test.dart` (unit test `MockClient` untuk `ApiClient`), `test/education_form_test.dart`, dan `test/widget_test.dart` memakai `FakeBackend` di `test/helpers.dart`. Backend memiliki `EducationAPITest` di `main/tests_api.py`. |
+
+#### Cara menguji end-to-end
+
+1. Jalankan Django dan Flutter seperti pada bagian Setup.
+2. Tanpa login, buka **Lihat Edukasi**: daftar tampil (atau pesan "Belum ada data edukasi.").
+3. Tekan **Tambah Edukasi**: aplikasi membuka layar login. Masuk memakai akun superuser.
+4. Isi form lalu tekan **Simpan**. Pilih **Lihat Daftar**; entri baru muncul. Cek juga `http://localhost:8000/api/v1/education/` di browser.
+5. Uji 401: setelah login di Flutter, hapus token melalui Django Admin (**Auth Token › Tokens**), lalu kirim form. Aplikasi menampilkan "Sesi berakhir, silakan login kembali." dan membuka layar login.
+6. Tekan **Logout** pada menu atau drawer; token dihapus di server.
+
+### Assignment 9
+
+1. **`@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)`.** Model bertipe kuat membuat satu tempat yang mendefinisikan bentuk data: nama field Dart (`startYear`) dipetakan otomatis ke nama field serializer DRF (`start_year`), dan kode `fromJson`/`toJson` dihasilkan `build_runner` sehingga typo atau tipe yang salah ketahuan saat kompilasi, bukan saat runtime. Jika widget menyusun `Map<String, dynamic>` sendiri, kesalahan seperti mengirim `'startYear': '2025'` (camelCase dan string) tidak terdeteksi analyzer; Django akan membalas 400 karena `start_year` dianggap hilang. Pada model `Education`, `includeToJson: false` pada `id` mencegah bug saat POST: `id` adalah UUID yang dibuat server, sehingga klien tidak boleh mengirim `"id": null` atau id lama yang bisa ditolak serializer atau membingungkan saat membuat entri baru.
+
+2. **Future di `initState()` dan `ApiException`.** `build()` bisa dipanggil berkali-kali (rebuild karena `setState`, perubahan `AuthState`, ukuran layar, keyboard). Jika Future dibuat di `build()`, setiap rebuild akan mengirim request GET baru dan `FutureBuilder` kembali ke state loading, sehingga terjadi request berulang dan UI berkedip. Dengan membuat Future sekali di `initState()` (dan hanya mengganti saat Retry/pull-to-refresh), request terjadi tepat ketika dibutuhkan. `ApiClient` melempar `ApiException` karena `null` tidak membawa informasi apa pun: pemanggil tidak dapat membedakan "data kosong", "token kedaluwarsa (401)", "tidak punya izin (403)", atau "server error (500)". Exception yang membawa `statusCode` membuat form dapat logout dan meminta login ulang khusus pada 401, menampilkan SnackBar yang tepat pada 400/403, dan `FutureBuilder` dapat menampilkan state error + Retry. Tipe kembalian juga tetap non-nullable sehingga kode pemanggil lebih aman.
+
+3. **`SessionAuthentication` vs `TokenAuthentication`.** `SessionAuthentication` menyimpan sesi di server dan mengidentifikasi pengguna melalui cookie `sessionid`; karena cookie dikirim otomatis oleh browser, request yang mengubah data wajib membawa token CSRF. Ini cocok untuk halaman web Django. `TokenAuthentication` memakai header `Authorization: Token <key>` yang dikirim secara eksplisit oleh klien; tidak bergantung pada cookie sehingga tidak memerlukan CSRF dan mudah dipakai aplikasi mobile/Flutter Web yang tidak berbagi cookie dengan domain Django. Token disimpan di `AuthState` dan dicabut melalui endpoint logout. `SessionAuthentication` tetap diaktifkan karena situs web Django (template, AJAX dari tutorial sebelumnya, dan Browsable API) masih memakai login berbasis sesi; DRF mencoba setiap kelas autentikasi secara berurutan, sehingga kedua klien dapat dilayani endpoint yang sama. `TokenAuthentication` diletakkan pertama agar request tanpa kredensial mendapat 401 dengan header `WWW-Authenticate: Token`, yang ditangani aplikasi sebagai sinyal login ulang.
+
+4. **Pipeline CI/CD.** Job `build` memanggil reusable workflow `very_good_workflows/flutter_package.yml`. Di balik layar workflow ini menyiapkan Flutter, menjalankan `flutter pub get`, menjalankan perintah `setup` (di sini `build_runner` untuk membuat `*.g.dart`), memeriksa format dengan `dart format --set-exit-if-changed`, menjalankan `flutter analyze`, lalu `flutter test --coverage` dan memeriksa batas cakupan (`min_coverage`, dengan `*.g.dart` dikecualikan). Job `build_apk` baru berjalan setelah `build` lulus (`needs: build`); job ini memasang JDK, Flutter, membuat `*.g.dart`, menjalankan `flutter build apk --release`, dan mengunggah `app-release.apk` sebagai artefak `app-release-apk` yang dapat diunduh dari halaman Actions. `*.g.dart` dimasukkan ke `.gitignore` karena berkas tersebut sepenuhnya diturunkan dari sumber (model + versi `json_serializable`); menyimpannya di Git menimbulkan diff besar yang tidak ditinjau, konflik merge, dan risiko berkas basi yang tidak sesuai model. CI justru menjamin konsistensi dengan selalu membangkitkan ulang berkas tersebut dari sumber sebelum analyze, test, dan build.
+
+#### AI disclosure
+
+- **Alat:** Claude Code (Anthropic) di VS Code.
+- **Strategi prompting:** saya memberikan PDF Tutorial 10 dan Assignment 9 beserta kode proyek, lalu meminta implementasi per checklist. Hasilnya saya minta diverifikasi dengan `flutter analyze`, `flutter test`, dan `python manage.py test` sebelum di-commit.
+- **Bagian yang dibantu:** model `Education` dan endpoint DRF-nya, perluasan `ApiClient`, layar daftar/detail edukasi, refactor form edukasi agar terautentikasi, pengujian `MockClient`/widget, konfigurasi workflow CI, dan draf README ini.
+- **Keterbatasan AI dan perbaikan manual:** saran awal AI untuk kegagalan job `build_apk` (menambah JDK 21) ternyata tidak memperbaiki masalah karena AI tidak dapat melihat log lengkap tanpa login GitHub; penyebabnya baru ditemukan setelah error Gradle dimunculkan sebagai annotation. Tes yang dihasilkan juga sempat salah mengasumsikan request terakhir setelah DELETE adalah DELETE, padahal daftar dimuat ulang (GET), sehingga asersinya diperbaiki. Semua kode ditinjau dan dijalankan ulang sebelum dikumpulkan.
+
