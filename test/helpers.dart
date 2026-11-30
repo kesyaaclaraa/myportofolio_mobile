@@ -9,15 +9,21 @@ const validToken = 'test-token';
 
 /// In-memory stand-in for the Django API used by widget tests.
 class FakeBackend {
-  FakeBackend({List<Map<String, dynamic>>? projects, this.createStatus = 201})
-    : projects = projects ?? [];
+  FakeBackend({
+    List<Map<String, dynamic>>? projects,
+    List<Map<String, dynamic>>? educations,
+    this.createStatus = 201,
+  }) : projects = projects ?? [],
+       educations = educations ?? [];
 
   final List<Map<String, dynamic>> projects;
+  final List<Map<String, dynamic>> educations;
 
-  /// Status returned by POST /api/v1/projects/ when the token is valid.
+  /// Status returned by POST/DELETE endpoints when the token is valid.
   int createStatus;
 
   bool failProjectList = false;
+  bool failEducationList = false;
   final List<http.Request> requests = [];
 
   late final ApiClient apiClient = ApiClient(
@@ -46,6 +52,18 @@ class FakeBackend {
         final created = {'id': 'uuid-${projects.length}', ...body};
         projects.add(created);
         return _json(created, 201);
+      case 'GET /api/v1/education/':
+        if (failEducationList) return http.Response('boom', 500);
+        return _json(educations);
+      case 'POST /api/v1/education/':
+        if (!authorized) return _json({'detail': 'Invalid token.'}, 401);
+        if (createStatus != 201) {
+          return _json({'detail': 'error'}, createStatus);
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final created = {'id': 'edu-${educations.length}', ...body};
+        educations.add(created);
+        return _json(created, 201);
       case 'POST /api/v1/auth/token/':
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         if (body['username'] == 'owner' && body['password'] == 'secret') {
@@ -58,6 +76,18 @@ class FakeBackend {
         return authorized
             ? http.Response('', 204)
             : _json({'detail': 'Invalid token.'}, 401);
+    }
+    final educationMatch = RegExp(r'^DELETE /api/v1/education/([^/]+)/$')
+        .firstMatch(route);
+    if (educationMatch != null) {
+      if (!authorized) return _json({'detail': 'Invalid token.'}, 401);
+      if (createStatus != 201) return _json({'detail': 'error'}, createStatus);
+      final id = educationMatch.group(1);
+      final before = educations.length;
+      educations.removeWhere((item) => item['id'] == id);
+      return educations.length < before
+          ? http.Response('', 204)
+          : _json({'detail': 'Not found.'}, 404);
     }
     return http.Response('Not found', 404);
   }
